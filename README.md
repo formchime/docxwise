@@ -4,7 +4,7 @@
 
 *A page exported by Docxwise, rendered with LibreOffice for this screenshot. Equations are native Word equations; Word's own rendering can differ slightly.*
 
-Export Obsidian notes to clean, editable Word (`.docx`) files. No Pandoc, no extra installs; works on desktop and mobile. **Free:** headings, lists with real Word numbering, tables, images, code, callouts, embedded notes, footnotes, native Word equations, citations (APA, Chicago, MLA, IEEE or any `.csl` style), Mermaid diagrams and Dataview results; it works offline. **Pro** (US$19 once, plus tax where applicable; no subscription) adds your own Word template (fonts, heading styles, header and footer, page size and margins) and merging a folder, or a note and everything it links to, into one document.
+Export Obsidian notes to clean, editable Word (`.docx`) files. No Pandoc, no extra installs; tested on desktop (mobile not yet verified). **Free:** headings, lists with real Word numbering, tables, images, code, callouts, embedded notes, footnotes, native Word equations, citations (APA, Chicago, MLA, IEEE or any `.csl` style), Mermaid diagrams and Dataview results; it works offline. **Pro** (US$19 once, plus tax where applicable; no subscription) adds your own Word template (fonts, heading styles, header and footer, page size and margins) and merging a folder, or a note and everything it links to, into one document.
 
 ![Exporting a note: the notice shows where the .docx was saved](docs/export-notice.png)
 
@@ -38,7 +38,7 @@ Click the **Export current note to .docx** icon in the left ribbon, run the comm
 
 - The file is named after the note (`Meeting notes.md` → `Meeting notes.docx`) and saved next to it, unless you set an output folder in Settings → Docxwise. Exporting again replaces the earlier .docx.
 - On desktop the .docx opens in your default app (turn this off in settings), and the notice has a **Show in folder** button. Obsidian hides .docx files in its file list unless Settings → Files and links → **Detect all file extensions** is on.
-- On iPhone and iPad the file is in your vault folder: open the Files app → On My iPhone/iPad → Obsidian → your vault (or iCloud Drive → Obsidian). On Android it is in the vault folder you chose when creating the vault. From there you can open it in Word or share it.
+- Mobile has not been verified yet. On iPhone and iPad the file should be in your vault folder: open the Files app → On My iPhone/iPad → Obsidian → your vault (or iCloud Drive → Obsidian). On Android it is in the vault folder you chose when creating the vault. From there you can open it in Word or share it.
 - If something could not be exported exactly (a missing image, an unknown citation key, a DataviewJS block), the file is still saved and the notice lists what to check.
 
 ![Docxwise settings](docs/settings.png)
@@ -83,7 +83,7 @@ Per-note overrides in properties: `bibliography: refs/other.bib`, `csl: refs/nat
 
 ## Support
 
-Bugs and questions: [GitHub issues](https://github.com/smallbench-labs/docxwise/issues). Billing and refunds: support@formchime.com.
+Bugs and questions: [GitHub issues](https://github.com/formchime/docxwise/issues). Billing and refunds: support@formchime.com.
 
 ## Credits
 
