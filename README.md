@@ -6,6 +6,8 @@
 
 Export Obsidian notes to clean, editable Word (`.docx`) files. No Pandoc, no extra installs; works on desktop and mobile. **Free:** headings, lists with real Word numbering, tables, images, code, callouts, embedded notes, footnotes, native Word equations, citations (APA, Chicago, MLA, IEEE or any `.csl` style), Mermaid diagrams and Dataview results; it works offline. **Pro** (US$19 once, plus tax where applicable; no subscription) adds your own Word template (fonts, heading styles, header and footer, page size and margins) and merging a folder, or a note and everything it links to, into one document.
 
+**[Product page and screenshots](https://formchime.com/docxwise/)** · **[Buy Docxwise Pro – US$19 once](https://formchime.com/docxwise/#pro)** · Install free: Settings → Community plugins → Browse → "Docxwise"
+
 ![Exporting a note: the notice shows where the .docx was saved](docs/export-notice.png)
 
 ## Features
