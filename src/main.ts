@@ -98,7 +98,7 @@ export default class DocxwisePlugin extends Plugin {
 
 	private requirePro(feature: string): boolean {
 		if (this.isPro()) return true;
-		new Notice(`${feature} is part of Docxwise Pro. Add a license key in Settings → Docxwise.`, 6000);
+		new Notice(`${feature} is part of Docxwise Pro (US$19 once). To buy it or enter your license key, open Settings → Docxwise.`, 10000);
 		return false;
 	}
 
