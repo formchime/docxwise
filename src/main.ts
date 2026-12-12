@@ -13,6 +13,7 @@ import { ConsentState, openCheckoutIfConsented } from './license/consent';
 import { buildConsentBlock } from './license/consentUi';
 import { obsidianHttpGetJson } from './license/obsidianHttp';
 import { appLocalStore, buildDeviceLabel, getDeviceCode } from './license/deviceLabel';
+import { OPEN_PRO_SETTINGS_LABEL, ProNoticeSession, UPGRADE_COMMAND_ID, UPGRADE_COMMAND_NAME, openPluginSettings, proConsentIsShown, proNoticeMessage, proScrollStillPending, runUpgradeCommand, scrollProSectionIntoView } from './proEntry';
 
 interface Settings {
 	outputFolder: string; // '' = next to the note
@@ -43,6 +44,9 @@ export default class DocxwisePlugin extends Plugin {
 	private host!: ObsidianHost;
 	deviceCode = '';
 	deviceLabel = '';
+	settingTab!: DocxwiseSettingTab;
+	/** Notices already shown this session, keyed by the feature name passed to requirePro. */
+	private readonly proNotices = new ProNoticeSession();
 
 	async onload() {
 		await this.loadSettings();
@@ -90,15 +94,37 @@ export default class DocxwisePlugin extends Plugin {
 			if (file instanceof TFile && file.extension === 'md') menu.addItem((i) => i.setTitle('Export to .docx').setIcon('file-output').onClick(() => void this.exportNotes([file], file)));
 			if (file instanceof TFolder) menu.addItem((i) => i.setTitle(this.isPro() ? 'Export folder as one .docx' : 'Export folder as one .docx (Pro)').setIcon('files').onClick(() => void this.exportFolder(file)));
 		}));
-		this.addSettingTab(new DocxwiseSettingTab(this.app, this));
+		this.settingTab = new DocxwiseSettingTab(this.app, this);
+		this.addSettingTab(this.settingTab);
+		this.addCommand({
+			id: UPGRADE_COMMAND_ID,
+			name: UPGRADE_COMMAND_NAME,
+			checkCallback: (checking) => runUpgradeCommand(checking, this.isPro(), CHECKOUT_READY, () => { this.openProSettings(); }),
+		});
 		if (this.settings.license.key) this.app.workspace.onLayoutReady(() => { void this.license.onLoad(); });
 	}
 
 	isPro(): boolean { return this.license.isPro(); }
 
+	/** Open Settings → Docxwise at the Pro section. No network and no browser. */
+	openProSettings(): void {
+		// `setting` is not on the public App type. eslint-plugin-obsidianmd has no rule for it;
+		// no-unsupported-api only sees typed members, so this cast is the smallest call that typechecks.
+		const setting = (this.app as unknown as { setting?: { open(): void; openTabById(id: string): void } }).setting;
+		if (openPluginSettings(setting, this.manifest.id)) this.settingTab.scheduleScrollToPro();
+	}
+
+	/** Pro gate for merge commands and the folder "(Pro)" menu item. One notice per feature per session. */
 	private requirePro(feature: string): boolean {
 		if (this.isPro()) return true;
-		new Notice(`${feature} is part of Docxwise Pro (US$19 once). To buy it or enter your license key, open Settings → Docxwise.`, 10000);
+		if (this.proNotices.claim(feature)) {
+			const frag = createFragment((f) => {
+				f.createDiv({ text: proNoticeMessage(feature) });
+				const row = f.createDiv({ cls: 'dw-notice-actions' });
+				row.createEl('button', { text: OPEN_PRO_SETTINGS_LABEL, attr: { type: 'button' } }).addEventListener('click', () => { this.openProSettings(); });
+			});
+			new Notice(frag, 10000);
+		}
 		return false;
 	}
 
@@ -261,9 +287,29 @@ class DocxwiseSettingTab extends PluginSettingTab {
 	private buyGate: BuyGate | null = null;
 	private consent: ConsentState | null = null;
 	private keyDraft = '';
+	/** Set when openProSettings runs; cleared once consent is in view, the region check settles, or the tab hides. */
+	private pendingScrollToPro = false;
 	constructor(app: App, private plugin: DocxwisePlugin) { super(app, plugin); }
 
-	hide(): void { this.buyGate = null; this.consent = null; }
+	hide(): void { this.pendingScrollToPro = false; this.buyGate = null; this.consent = null; }
+
+	/** Scroll to Pro / consent after the tab is drawn. Region check can finish later; the callback below scrolls again. */
+	scheduleScrollToPro(): void {
+		this.pendingScrollToPro = true;
+		const tick = (n: number) => {
+			if (!this.pendingScrollToPro && n > 0) return;
+			this.scrollToProSection();
+			if (this.pendingScrollToPro && n < 25) window.setTimeout(() => tick(n + 1), 50);
+		};
+		if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(() => tick(0));
+		else tick(0);
+	}
+
+	scrollToProSection(): boolean {
+		const ok = scrollProSectionIntoView(this.containerEl);
+		this.pendingScrollToPro = proScrollStillPending(proConsentIsShown(this.containerEl), this.buyGate?.current ?? null);
+		return ok;
+	}
 
 	/** Re-render after a change that adds, removes or rewrites rows: update() on 1.13+, the legacy renderer before. */
 	private refresh(): void {
@@ -278,16 +324,24 @@ class DocxwiseSettingTab extends PluginSettingTab {
 		const pro = lic.isPro();
 		const rows: Row[] = [];
 		rows.push({ name: 'Word template', desc: 'Pro. A .docx or .dotx in your vault. Its fonts, heading styles, colors, header, footer and language are used for every export.',
-			build: (st) => st.addText((t) => {
+			build: (st) => { st.settingEl.addClass('dw-pro-anchor'); return st.addText((t) => {
 				const set = async (v: string) => { s.templateFile = v.trim(); await this.plugin.saveSettings(); };
 				t.setPlaceholder('Templates/report.dotx').setValue(s.templateFile).setDisabled(!pro).onChange(set);
 				if (pro) new PathSuggest(this.app, t.inputEl, /\.(docx|dotx)$/i, (p) => void set(p));
-			}) });
+			}); } });
 		const status = pro ? `Pro is active. Works offline for ${lic.graceDaysLeft()} more day${lic.graceDaysLeft() === 1 ? '' : 's'}.`
 			: lic.state.status === 'invalid' ? 'Pro is locked: this key isn\'t active.' : 'You\'re on the free version.';
 		rows.push({ name: 'Status', desc: lic.state.message ? `${status} ${lic.state.message}` : status,
 			// The region check starts when the tab is rendered (not when it is indexed for search), once per session.
-			build: () => { const gate = this.buyGate ?? (this.buyGate = new BuyGate(obsidianHttpGetJson)); void gate.ensure(() => this.refresh()); } });
+			build: () => {
+				const gate = this.buyGate ?? (this.buyGate = new BuyGate(obsidianHttpGetJson));
+				void gate.ensure(() => {
+					this.refresh();
+					if (!this.pendingScrollToPro) return;
+					if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(() => { this.scrollToProSection(); });
+					else this.scrollToProSection();
+				});
+			} });
 
 		const gateState = () => this.buyGate?.current ?? 'unknown';
 		const buyRows: Row[] = [
@@ -388,7 +442,10 @@ class DocxwiseSettingTab extends PluginSettingTab {
 		const { containerEl: el } = this;
 		el.empty();
 		for (const sec of this.sections()) {
-			if (sec.heading) new Setting(el).setName(sec.heading).setHeading();
+			if (sec.heading) {
+				const heading = new Setting(el).setName(sec.heading).setHeading();
+				if (sec.heading === 'Pro') heading.settingEl.addClass('dw-pro-section');
+			}
 			for (const r of sec.rows) if (!r.visible || r.visible()) DocxwiseSettingTab.fill(new Setting(el), r);
 		}
 	}

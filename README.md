@@ -38,6 +38,8 @@ Pro checks your license online at most once a day and works offline for up to 7 
 
 Click the **Export current note to .docx** icon in the left ribbon, run the command of the same name from the command palette, or right-click a note → **Export to .docx**.
 
+**Upgrade to Pro or enter license key** in the command palette opens Settings → Docxwise at the Pro section.
+
 - The file is named after the note (`Meeting notes.md` → `Meeting notes.docx`) and saved next to it, unless you set an output folder in Settings → Docxwise. Exporting again replaces the earlier .docx.
 - On desktop the .docx opens in your default app (turn this off in settings), and the notice has a **Show in folder** button. Obsidian hides .docx files in its file list unless Settings → Files and links → **Detect all file extensions** is on.
 - On iPhone and iPad the file is in your vault folder: open the Files app → On My iPhone/iPad → Obsidian → your vault (or iCloud Drive → Obsidian). On Android it is in the vault folder you chose when creating the vault. From there you can open it in Word or share it.
