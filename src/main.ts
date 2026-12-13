@@ -10,7 +10,8 @@ import { requestUrl } from 'obsidian';
 import { BuyGate } from './license/buyGate';
 import { CHECKOUT_READY, CHECKOUT_URL } from './license/checkout';
 import { ConsentState, openCheckoutIfConsented } from './license/consent';
-import { buildConsentBlock } from './license/consentUi';
+import { buildConsentBlock, linkifyBundleSentence, noteCheckoutOpened, syncPaidHint } from './license/consentUi';
+import { PaidHintSession, getProBuyDescription, getProBuyRowVisible } from './license/proOffer';
 import { obsidianHttpGetJson } from './license/obsidianHttp';
 import { appLocalStore, buildDeviceLabel, getDeviceCode } from './license/deviceLabel';
 import { OPEN_PRO_SETTINGS_LABEL, ProNoticeSession, UPGRADE_COMMAND_ID, UPGRADE_COMMAND_NAME, openPluginSettings, proConsentIsShown, proNoticeMessage, proScrollStillPending, runUpgradeCommand, scrollProSectionIntoView } from './proEntry';
@@ -287,11 +288,13 @@ class DocxwiseSettingTab extends PluginSettingTab {
 	private buyGate: BuyGate | null = null;
 	private consent: ConsentState | null = null;
 	private keyDraft = '';
+	/** Post-purchase line for this settings visit only. Not saved in data.json. */
+	private paidHint = new PaidHintSession();
 	/** Set when openProSettings runs; cleared once consent is in view, the region check settles, or the tab hides. */
 	private pendingScrollToPro = false;
 	constructor(app: App, private plugin: DocxwisePlugin) { super(app, plugin); }
 
-	hide(): void { this.pendingScrollToPro = false; this.buyGate = null; this.consent = null; }
+	hide(): void { this.pendingScrollToPro = false; this.buyGate = null; this.consent = null; this.paidHint.clear(); }
 
 	/** Scroll to Pro / consent after the tab is drawn. Region check can finish later; the callback below scrolls again. */
 	scheduleScrollToPro(): void {
@@ -347,18 +350,26 @@ class DocxwiseSettingTab extends PluginSettingTab {
 		const buyRows: Row[] = [
 			{ name: 'Checking region…', visible: () => !pro && gateState() === 'unknown' },
 			{ name: 'Docxwise Pro', desc: 'Couldn\'t check your region. Reopen settings later to try again.', visible: () => !pro && gateState() === 'error' },
-			// Blocked region (Japan): no purchase option.
-			{ name: 'Get Docxwise Pro', desc: 'Your own Word templates and several notes merged into one document. US$19 once (plus tax), all future updates, 5 devices, 14-day refund; not sold in Japan.',
-				visible: () => !pro && gateState() === 'show',
+			// Blocked region (Japan): no purchase option. The bundle sentence lives in this row, so it hides with it.
+			{ name: 'Get Docxwise Pro', desc: getProBuyDescription(),
+				visible: () => getProBuyRowVisible(pro, gateState()),
 				build: (st) => {
 					// 1.13+ can re-render a row in place (update()); its info element is kept, so drop an earlier block first.
 					st.infoEl.querySelectorAll('.dw-consent-block').forEach((e) => e.remove());
+					const openExternal = (u: string) => { window.open(u); };
+					linkifyBundleSentence(st.descEl, openExternal);
 					const consent = this.consent = new ConsentState();
-					const { block } = buildConsentBlock(st.infoEl, consent, () => openCheckoutIfConsented(consent, CHECKOUT_URL, (u) => {
-						if (!CHECKOUT_READY) { new Notice('Docxwise Pro is not on sale yet.'); return; }
-						window.open(u);
-					}), (u) => { window.open(u); });
-					return () => block.remove();
+					const { block } = buildConsentBlock(st.infoEl, consent, () => {
+						const opened = openCheckoutIfConsented(consent, CHECKOUT_URL, (u) => {
+							if (!CHECKOUT_READY) { new Notice('Docxwise Pro is not on sale yet.'); return; }
+							openExternal(u);
+						});
+						// Below the Buy button, and only after checkout actually opened. Unchecked consent returns false.
+						noteCheckoutOpened(st.infoEl, this.paidHint, opened);
+						return opened;
+					}, openExternal);
+					syncPaidHint(st.infoEl, this.paidHint);
+					return () => { block.remove(); st.infoEl.querySelectorAll('.dw-paid-hint').forEach((e) => e.remove()); };
 				} },
 		];
 		const keyFirst = !!lic.state.key;

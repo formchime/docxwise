@@ -58,6 +58,7 @@ Per-note overrides in properties: `bibliography: refs/other.bib`, `csl: refs/nat
 - A key can be active on **5 devices**. Paste the key in Settings → Docxwise → License key and press **Activate**. Need a 6th device? Deactivate an old one in the Polar customer portal (https://polar.sh/formchime/portal), then press **Activate** on the new device. Pressing **Remove** also releases that device's slot.
 - **Refunds:** full refund within 14 days, just email support@formchime.com (or reply to your Polar receipt email). After a refund the license key is revoked and Pro features lock again; the free export keeps working.
 - **Not available in Japan.** The Buy Pro button is hidden there. If you're charged from Japan, we refund in full and revoke the key; you can also email support@formchime.com. The free features work everywhere.
+- The Pro settings row mentions the four-plugin bundle as plain text with a link to formchime.com. Nothing is loaded from the internet.
 
 ## Network use disclosure
 
