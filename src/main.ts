@@ -14,6 +14,7 @@ import { buildConsentBlock, linkifyBundleSentence, noteCheckoutOpened, syncPaidH
 import { PaidHintSession, getProBuyDescription, getProBuyRowVisible } from './license/proOffer';
 import { obsidianHttpGetJson } from './license/obsidianHttp';
 import { appLocalStore, buildDeviceLabel, getDeviceCode } from './license/deviceLabel';
+import { EXPORT_OFFER_SESSION_KEY, exportOfferText, renderExportOffer } from './exportOffer';
 import { OPEN_PRO_SETTINGS_LABEL, ProNoticeSession, UPGRADE_COMMAND_ID, UPGRADE_COMMAND_NAME, openPluginSettings, proConsentIsShown, proNoticeMessage, proScrollStillPending, runUpgradeCommand, scrollProSectionIntoView } from './proEntry';
 
 interface Settings {
@@ -27,9 +28,11 @@ interface Settings {
 	refTitle: string; // '' = style default
 	openAfter: boolean;
 	templateFile: string; // Pro
+	/** The Pro line in the export notice was turned off with "Don't show again". */
+	exportOfferDismissed: boolean;
 	license: LicenseCache;
 }
-const DEFAULTS: Settings = { outputFolder: '', page: 'A4', title: 'auto', pageNumbers: true, bibFile: '', style: 'apa', customCsl: '', refTitle: '', openAfter: true, templateFile: '', license: { ...EMPTY_LICENSE } };
+const DEFAULTS: Settings = { outputFolder: '', page: 'A4', title: 'auto', pageNumbers: true, bibFile: '', style: 'apa', customCsl: '', refTitle: '', openAfter: true, templateFile: '', exportOfferDismissed: false, license: { ...EMPTY_LICENSE } };
 
 const httpPost: HttpPost = async (url, body) => {
 	const res = await requestUrl({ url, method: 'POST', contentType: 'application/json', body: JSON.stringify(body), throw: false });
@@ -139,14 +142,20 @@ export default class DocxwisePlugin extends Plugin {
 		await this.exportNotes(files, null, folder.name || this.app.vault.getName(), folder.path);
 	}
 
-	async exportLinked(file: TFile) {
-		if (!this.requirePro('Merging notes')) return;
+	/** Distinct other notes a note links to, in link order (what "export linked" merges after the note). */
+	private linkedNotes(file: TFile): TFile[] {
 		const links = this.app.metadataCache.getFileCache(file)?.links ?? [];
 		const files: TFile[] = [];
 		for (const l of links) {
 			const t = this.app.metadataCache.getFirstLinkpathDest(l.link.split('#')[0], file.path);
 			if (t && t.extension === 'md' && !files.includes(t) && t !== file) files.push(t);
 		}
+		return files;
+	}
+
+	async exportLinked(file: TFile) {
+		if (!this.requirePro('Merging notes')) return;
+		const files = this.linkedNotes(file);
 		if (!files.length) { new Notice('This note has no links to other notes.'); return; }
 		await this.exportNotes(files, null, file.basename, file.parent?.path ?? '');
 	}
@@ -211,6 +220,13 @@ export default class DocxwisePlugin extends Plugin {
 				throw e;
 			}
 			notice.hide();
+			const offer = exportOfferText({
+				isPro: this.isPro(), checkoutReady: CHECKOUT_READY, dismissed: this.settings.exportOfferDismissed,
+				shownThisSession: this.proNotices.has(EXPORT_OFFER_SESSION_KEY), single: !!single,
+				linkedNotes: single ? this.linkedNotes(single).length : 0, templateSaved: !!this.settings.templateFile.trim(),
+			});
+			if (offer) this.proNotices.claim(EXPORT_OFFER_SESSION_KEY);
+			let done: Notice | undefined;
 			const app = this.app as unknown as { openWithDefaultApp?: (p: string) => void; showInFolder?: (p: string) => void };
 			const autoOpen = this.settings.openAfter && Platform.isDesktopApp && !!app.openWithDefaultApp;
 			const frag = createFragment((f) => {
@@ -228,8 +244,12 @@ export default class DocxwisePlugin extends Plugin {
 				} else {
 					f.createDiv({ cls: 'dw-notice-sub', text: 'It is in your vault folder. Open it from the Files app or share it from there.' });
 				}
+				if (offer) renderExportOffer(f, offer, {
+					open: () => { done?.hide(); this.openProSettings(); },
+					dismiss: () => { done?.hide(); this.settings.exportOfferDismissed = true; void this.saveSettings(); },
+				});
 			});
-			new Notice(frag, result.warnings.length ? 15000 : 8000);
+			done = new Notice(frag, result.warnings.length || offer ? 15000 : 8000);
 			if (autoOpen) app.openWithDefaultApp?.call(this.app, outPath);
 		} catch (e) {
 			notice.hide();
