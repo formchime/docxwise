@@ -35,7 +35,7 @@ interface Settings {
 const DEFAULTS: Settings = { outputFolder: '', page: 'A4', title: 'auto', pageNumbers: true, bibFile: '', style: 'apa', customCsl: '', refTitle: '', openAfter: true, templateFile: '', exportOfferDismissed: false, license: { ...EMPTY_LICENSE } };
 
 const httpPost: HttpPost = async (url, body) => {
-	const res = await requestUrl({ url, method: 'POST', contentType: 'application/json', body: JSON.stringify(body), throw: false });
+	const res = await requestUrl({ url, method: 'POST', contentType: 'application/json', headers: { 'Polar-Version': '2026-10' }, body: JSON.stringify(body), throw: false });
 	let json: unknown = null;
 	try { json = res.json; } catch { json = null; }
 	return { status: res.status, json };
