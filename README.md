@@ -89,7 +89,7 @@ Per-note overrides in properties: `bibliography: refs/other.bib`, `csl: refs/nat
 
 ## Support
 
-Bugs and questions: [GitHub issues](https://github.com/smallbench-labs/docxwise/issues). Billing and refunds: support@formchime.com.
+Bugs and questions: [GitHub issues](https://github.com/formchime/docxwise/issues). Billing and refunds: support@formchime.com.
 
 ## Credits
 
