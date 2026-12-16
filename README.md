@@ -59,6 +59,7 @@ Per-note overrides in properties: `bibliography: refs/other.bib`, `csl: refs/nat
 - **Refunds:** full refund within 14 days, just email support@formchime.com (or reply to your Polar receipt email). After a refund the license key is revoked and Pro features lock again; the free export keeps working.
 - **Not available in Japan.** The Buy Pro button is hidden there. If you're charged from Japan, we refund in full and revoke the key; you can also email support@formchime.com. The free features work everywhere.
 - The Pro settings row mentions the four-plugin bundle as plain text with a link to formchime.com. Nothing is loaded from the internet.
+- After a free single-note export, the export notice may add one line about Pro, at most once per session: when the note links to 2 or more other notes, or when a saved Word template was skipped because Pro is off. **See Docxwise Pro** opens settings; **Don't show again** turns the line off for good. Nothing is sent anywhere.
 
 ## Network use disclosure
 

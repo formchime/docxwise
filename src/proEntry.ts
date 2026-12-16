@@ -31,6 +31,9 @@ export function proNoticeMessage(feature: string): string {
 export class ProNoticeSession {
 	private readonly shown = new Set<string>();
 
+	/** Whether this key was already claimed this session. */
+	has(feature: string): boolean { return this.shown.has(feature); }
+
 	/** True the first time this feature is requested this session. */
 	claim(feature: string): boolean {
 		if (this.shown.has(feature)) return false;
