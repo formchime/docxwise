@@ -98,3 +98,18 @@ Docxwise bundles: docx (MIT, including its vendored fflate, nanoid and adapted s
 ## License
 
 MIT (see LICENSE). Bundled third-party components keep their own licenses (see `THIRD_PARTY_NOTICES.md`).
+
+## Other FormChime plugins
+
+Step by step, with screenshots: [How to export an Obsidian note to Word](https://formchime.com/obsidian-to-word/).
+
+Other plugins from FormChime, each with a free version:
+
+- [Importwise](https://formchime.com/importwise/): imports Word `.docx` files (including Google Docs downloads) as clean Markdown notes. [Guide](https://formchime.com/import-word-to-obsidian/)
+- [Passagewise](https://formchime.com/passagewise/): imports Kindle, Kobo, KOReader and Moon+ Reader highlights into one note per book. [Guide](https://formchime.com/kobo-highlights-to-obsidian/)
+- [Streakwise](https://formchime.com/streakwise/): turns the habits in your daily notes into a heatmap and streak tracker. [Guide](https://formchime.com/obsidian-writing-streak/)
+- [Binderwise](https://formchime.com/binderwise/): imports a Scrivener 3 or 2 zip backup as folders and notes in binder order. [Guide](https://formchime.com/scrivener-to-obsidian/)
+- [Sheetwise](https://formchime.com/sheetwise/): imports an Excel or CSV file as a Markdown table and exports a Markdown table to `.xlsx`. [Guide](https://formchime.com/excel-to-obsidian/)
+- [Mapwise](https://formchime.com/mapwise/): shows a note as a mind map built from its headings and lists. [Guide](https://formchime.com/obsidian-mind-map/)
+
+Using more than one? The [Obsidian Pro bundle](https://formchime.com/obsidian-bundle/) unlocks Streakwise, Docxwise, Passagewise and Importwise Pro for US$39 once instead of US$55.
