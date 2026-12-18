@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.7
+
+- After a free single-note export, the saved-file notice can add one Pro line: a Word template that was skipped, a note that links to other notes, or a short summary of Pro (your own Word template, and several notes in one .docx, US$19 once). It links to the product page, to Pro settings (checkout only after the region check and the terms checkbox), and to the FormChime Obsidian 4-in-1 bundle (US$39 once). The line shows at most once per session, then stays hidden for 7 days. Not now hides it for 7 days. Don't show again turns it off. It never shows when Pro is on. Nothing is sent until you open a link.
+- Export options for .docx (command palette, the note menu, and See Docxwise Pro) lists the free single-note export beside the Pro template and merge actions, with what each one does. Export this note runs the same free export. The ribbon icon, Export current note to .docx, and Export to .docx stay one click. A locked Pro command opens this dialog instead of exporting. While Pro is off, opening the dialog sends the same region check as Settings. Buy Pro in the dialog is shown only when that check allows a purchase, and only after the terms checkbox.
+
 ## 0.1.6
 
 - License activation and validation requests now send the `Polar-Version: 2026-10` header, so they keep using the current Polar API version after Polar switches unversioned requests to 2027-01 on January 11, 2027. No change to license behavior.

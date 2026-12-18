@@ -1,5 +1,5 @@
 import { CONSENT_HINT, ConsentState, PRIVACY_URL, TERMS_URL } from './consent';
-import { BUNDLE_SENTENCE, BUNDLE_URL, PAID_HINT, PaidHintSession } from './proOffer';
+import { BUNDLE_SENTENCE, BUNDLE_URL, BUY_PRO_LABEL, PAID_HINT, PaidHintSession } from './proOffer';
 
 let seq = 0;
 
@@ -36,7 +36,7 @@ export function buildConsentBlock(
 	link('Privacy Policy', PRIVACY_URL);
 	text.appendText('.');
 
-	const button = block.createEl('button', { cls: 'dw-buy-button mod-cta', text: 'Buy Pro – US$19', attr: { type: 'button' } });
+	const button = block.createEl('button', { cls: 'dw-buy-button mod-cta', text: BUY_PRO_LABEL, attr: { type: 'button' } });
 	const hint = block.createDiv({ cls: 'dw-consent-hint', text: CONSENT_HINT, attr: { id: `${id}-hint` } });
 
 	const apply = (on: boolean) => {

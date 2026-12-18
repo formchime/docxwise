@@ -8,6 +8,11 @@ import type { BuyState } from './buyGate';
 export const PRO_BUY_LEAD = 'Your own Word templates and several notes merged into one document. US$19 once (plus tax), all future updates, 5 devices, 14-day refund; not sold in Japan.';
 export const BUNDLE_SENTENCE = 'Using more than one FormChime plugin? All four Pro licenses are US$39 once instead of US$55.';
 export const BUNDLE_URL = 'https://formchime.com/obsidian-bundle/';
+export const PRODUCT_URL = 'https://formchime.com/docxwise/';
+/** Same words as the Buy button. Price stays US$19. */
+export const BUY_PRO_LABEL = 'Buy Pro – US$19';
+export const REGION_CHECKING_NAME = 'Checking region…';
+export const REGION_ERROR_DESC = 'Couldn\'t check your region. Reopen settings later to try again.';
 export const PAID_HINT = 'Paid? Polar emails your license key. Paste it into License key below and press Activate. No email? Check spam or sign in at polar.sh/formchime/portal.';
 
 export function getProBuyDescription(): string {

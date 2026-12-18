@@ -1,4 +1,5 @@
 import { AbstractInputSuggest, App, FuzzySuggestModal, Menu, Notice, Platform, Plugin, PluginSettingTab, Setting, SettingDefinitionGroup, SettingDefinitionItem, TAbstractFile, TFile, TFolder, normalizePath, requireApiVersion } from 'obsidian';
+import { ExportOptionsModal } from './exportModal';
 import { Converter, ExportOptions } from './core/convert';
 import { parseBibtex, CslItem } from './core/bibtex';
 import { ObsidianHost } from './obsidianHost';
@@ -11,11 +12,11 @@ import { BuyGate } from './license/buyGate';
 import { CHECKOUT_READY, CHECKOUT_URL } from './license/checkout';
 import { ConsentState, openCheckoutIfConsented } from './license/consent';
 import { buildConsentBlock, linkifyBundleSentence, noteCheckoutOpened, syncPaidHint } from './license/consentUi';
-import { PaidHintSession, getProBuyDescription, getProBuyRowVisible } from './license/proOffer';
+import { PaidHintSession, REGION_CHECKING_NAME, REGION_ERROR_DESC, getProBuyDescription, getProBuyRowVisible } from './license/proOffer';
 import { obsidianHttpGetJson } from './license/obsidianHttp';
 import { appLocalStore, buildDeviceLabel, getDeviceCode } from './license/deviceLabel';
-import { EXPORT_OFFER_SESSION_KEY, exportOfferText, renderExportOffer } from './exportOffer';
-import { OPEN_PRO_SETTINGS_LABEL, ProNoticeSession, UPGRADE_COMMAND_ID, UPGRADE_COMMAND_NAME, openPluginSettings, proConsentIsShown, proNoticeMessage, proScrollStillPending, runUpgradeCommand, scrollProSectionIntoView } from './proEntry';
+import { EXPORT_OFFER_SESSION_KEY, exportOfferSnoozeUntil, exportOfferText, renderExportOffer } from './exportOffer';
+import { ProNoticeSession, UPGRADE_COMMAND_ID, UPGRADE_COMMAND_NAME, openPluginSettings, proConsentIsShown, proNoticeMessage, proScrollStillPending, runUpgradeCommand, scrollProSectionIntoView } from './proEntry';
 
 interface Settings {
 	outputFolder: string; // '' = next to the note
@@ -30,9 +31,11 @@ interface Settings {
 	templateFile: string; // Pro
 	/** The Pro line in the export notice was turned off with "Don't show again". */
 	exportOfferDismissed: boolean;
+	/** Epoch ms. The post-export Pro line stays hidden until this time. 0 means it has not been shown. */
+	exportOfferSnoozeUntil: number;
 	license: LicenseCache;
 }
-const DEFAULTS: Settings = { outputFolder: '', page: 'A4', title: 'auto', pageNumbers: true, bibFile: '', style: 'apa', customCsl: '', refTitle: '', openAfter: true, templateFile: '', exportOfferDismissed: false, license: { ...EMPTY_LICENSE } };
+const DEFAULTS: Settings = { outputFolder: '', page: 'A4', title: 'auto', pageNumbers: true, bibFile: '', style: 'apa', customCsl: '', refTitle: '', openAfter: true, templateFile: '', exportOfferDismissed: false, exportOfferSnoozeUntil: 0, license: { ...EMPTY_LICENSE } };
 
 const httpPost: HttpPost = async (url, body) => {
 	const res = await requestUrl({ url, method: 'POST', contentType: 'application/json', headers: { 'Polar-Version': '2026-10' }, body: JSON.stringify(body), throw: false });
@@ -51,6 +54,7 @@ export default class DocxwisePlugin extends Plugin {
 	settingTab!: DocxwiseSettingTab;
 	/** Notices already shown this session, keyed by the feature name passed to requirePro. */
 	private readonly proNotices = new ProNoticeSession();
+	private exportModal: ExportOptionsModal | null = null;
 
 	async onload() {
 		await this.loadSettings();
@@ -89,13 +93,26 @@ export default class DocxwisePlugin extends Plugin {
 				return true;
 			},
 		});
+		this.addCommand({
+			id: 'export-options',
+			name: 'Export options for .docx',
+			checkCallback: (checking) => {
+				const f = this.app.workspace.getActiveFile();
+				if (!f || f.extension !== 'md') return false;
+				if (!checking) this.openExportOptions(f);
+				return true;
+			},
+		});
 		this.addRibbonIcon('file-output', 'Export current note to .docx', () => {
 			const f = this.app.workspace.getActiveFile();
 			if (!f || f.extension !== 'md') { new Notice('Open a note first, then export it to .docx.'); return; }
 			void this.exportNotes([f], f);
 		});
 		this.registerEvent(this.app.workspace.on('file-menu', (menu: Menu, file: TAbstractFile) => {
-			if (file instanceof TFile && file.extension === 'md') menu.addItem((i) => i.setTitle('Export to .docx').setIcon('file-output').onClick(() => void this.exportNotes([file], file)));
+			if (file instanceof TFile && file.extension === 'md') {
+				menu.addItem((i) => i.setTitle('Export to .docx').setIcon('file-output').onClick(() => void this.exportNotes([file], file)));
+				menu.addItem((i) => i.setTitle('Export options for .docx').setIcon('list').onClick(() => { this.openExportOptions(file); }));
+			}
 			if (file instanceof TFolder) menu.addItem((i) => i.setTitle(this.isPro() ? 'Export folder as one .docx' : 'Export folder as one .docx (Pro)').setIcon('files').onClick(() => void this.exportFolder(file)));
 		}));
 		this.settingTab = new DocxwiseSettingTab(this.app, this);
@@ -108,6 +125,8 @@ export default class DocxwisePlugin extends Plugin {
 		if (this.settings.license.key) this.app.workspace.onLayoutReady(() => { void this.license.onLoad(); });
 	}
 
+	onunload(): void { this.exportModal?.close(); }
+
 	isPro(): boolean { return this.license.isPro(); }
 
 	/** Open Settings → Docxwise at the Pro section. No network and no browser. */
@@ -118,18 +137,43 @@ export default class DocxwisePlugin extends Plugin {
 		if (openPluginSettings(setting, this.manifest.id)) this.settingTab.scheduleScrollToPro();
 	}
 
-	/** Pro gate for merge commands and the folder "(Pro)" menu item. One notice per feature per session. */
+	/** Pro gate for merge commands and the folder menu item. Opens Export options instead of running the export. */
 	private requirePro(feature: string): boolean {
 		if (this.isPro()) return true;
-		if (this.proNotices.claim(feature)) {
-			const frag = createFragment((f) => {
-				f.createDiv({ text: proNoticeMessage(feature) });
-				const row = f.createDiv({ cls: 'dw-notice-actions' });
-				row.createEl('button', { text: OPEN_PRO_SETTINGS_LABEL, attr: { type: 'button' } }).addEventListener('click', () => { this.openProSettings(); });
-			});
-			new Notice(frag, 10000);
-		}
+		this.openExportOptions(this.activeNote(), proNoticeMessage(feature));
 		return false;
+	}
+
+	private activeNote(): TFile | null {
+		const f = this.app.workspace.getActiveFile();
+		return f && f.extension === 'md' ? f : null;
+	}
+
+	/**
+	 * Free and Pro export choices. Does not export by itself.
+	 * The checkout URL in the post-export notice is handled by openProSettings (region check, then consent).
+	 * Product and bundle links open in the browser.
+	 */
+	openExportOptions(file: TFile | null, lead?: string): void {
+		this.exportModal?.close();
+		const note = file && file.extension === 'md' ? file : null;
+		const modal = new ExportOptionsModal(this.app, {
+			isPro: this.isPro(),
+			hasNote: !!note,
+			linkedNotes: note ? this.linkedNotes(note).length : 0,
+			templateSaved: !!this.settings.templateFile.trim(),
+			lead,
+			exportSingle: () => { if (note) void this.exportNotes([note], note); },
+			exportLinked: () => { if (note) void this.exportLinked(note); },
+			pickFolder: () => { new FolderPicker(this.app, (folder) => void this.exportFolder(folder)).open(); },
+			openPro: () => { this.openProSettings(); },
+			openUrl: (url) => {
+				if (url === CHECKOUT_URL) { this.openProSettings(); return; }
+				window.open(url);
+			},
+		});
+		this.exportModal = modal;
+		modal.open();
 	}
 
 	async exportFolder(folder: TFolder) {
@@ -220,12 +264,18 @@ export default class DocxwisePlugin extends Plugin {
 				throw e;
 			}
 			notice.hide();
+			const offerNow = Date.now();
 			const offer = exportOfferText({
 				isPro: this.isPro(), checkoutReady: CHECKOUT_READY, dismissed: this.settings.exportOfferDismissed,
 				shownThisSession: this.proNotices.has(EXPORT_OFFER_SESSION_KEY), single: !!single,
 				linkedNotes: single ? this.linkedNotes(single).length : 0, templateSaved: !!this.settings.templateFile.trim(),
+				now: offerNow, snoozeUntil: this.settings.exportOfferSnoozeUntil,
 			});
-			if (offer) this.proNotices.claim(EXPORT_OFFER_SESSION_KEY);
+			if (offer) {
+				this.proNotices.claim(EXPORT_OFFER_SESSION_KEY);
+				this.settings.exportOfferSnoozeUntil = exportOfferSnoozeUntil(offerNow);
+				void this.saveSettings();
+			}
 			let done: Notice | undefined;
 			const app = this.app as unknown as { openWithDefaultApp?: (p: string) => void; showInFolder?: (p: string) => void };
 			const autoOpen = this.settings.openAfter && Platform.isDesktopApp && !!app.openWithDefaultApp;
@@ -245,8 +295,14 @@ export default class DocxwisePlugin extends Plugin {
 					f.createDiv({ cls: 'dw-notice-sub', text: 'It is in your vault folder. Open it from the Files app or share it from there.' });
 				}
 				if (offer) renderExportOffer(f, offer, {
-					open: () => { done?.hide(); this.openProSettings(); },
+					open: () => { done?.hide(); this.openExportOptions(single); },
+					later: () => { done?.hide(); this.settings.exportOfferSnoozeUntil = exportOfferSnoozeUntil(Date.now()); void this.saveSettings(); },
 					dismiss: () => { done?.hide(); this.settings.exportOfferDismissed = true; void this.saveSettings(); },
+					openUrl: (url) => {
+						// Checkout stays behind Pro settings: region check, then the terms checkbox, then CHECKOUT_URL.
+						if (url === CHECKOUT_URL) { done?.hide(); this.openProSettings(); return; }
+						window.open(url);
+					},
 				});
 			});
 			done = new Notice(frag, result.warnings.length || offer ? 15000 : 8000);
@@ -262,6 +318,7 @@ export default class DocxwisePlugin extends Plugin {
 	async loadSettings() {
 		const raw = ((await this.loadData()) ?? {}) as Partial<Settings>;
 		this.settings = { ...DEFAULTS, ...raw, license: { ...EMPTY_LICENSE, ...(raw.license ?? {}) } };
+		if (typeof this.settings.exportOfferSnoozeUntil !== 'number' || !Number.isFinite(this.settings.exportOfferSnoozeUntil)) this.settings.exportOfferSnoozeUntil = 0;
 		this.keyStore = selectKeyStore(this.app);
 		this.settings.license.key = this.keyStore.load(this.settings.license.key);
 	}
@@ -368,8 +425,8 @@ class DocxwiseSettingTab extends PluginSettingTab {
 
 		const gateState = () => this.buyGate?.current ?? 'unknown';
 		const buyRows: Row[] = [
-			{ name: 'Checking region…', visible: () => !pro && gateState() === 'unknown' },
-			{ name: 'Docxwise Pro', desc: 'Couldn\'t check your region. Reopen settings later to try again.', visible: () => !pro && gateState() === 'error' },
+			{ name: REGION_CHECKING_NAME, visible: () => !pro && gateState() === 'unknown' },
+			{ name: 'Docxwise Pro', desc: REGION_ERROR_DESC, visible: () => !pro && gateState() === 'error' },
 			// Blocked region (Japan): no purchase option. The bundle sentence lives in this row, so it hides with it.
 			{ name: 'Get Docxwise Pro', desc: getProBuyDescription(),
 				visible: () => getProBuyRowVisible(pro, gateState()),
