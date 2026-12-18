@@ -2,7 +2,7 @@
 import { CHECKOUT_URL } from '../src/license/checkout';
 import { ConsentState, openCheckoutIfConsented } from '../src/license/consent';
 import { linkifyBundleSentence, noteCheckoutOpened, showPaidHint, syncPaidHint } from '../src/license/consentUi';
-import { BUNDLE_SENTENCE, BUNDLE_URL, PAID_HINT, PaidHintSession, getProBuyDescription, getProBuyRowVisible } from '../src/license/proOffer';
+import { BUNDLE_SENTENCE, BUNDLE_URL, BUY_PRO_LABEL, PAID_HINT, PRODUCT_URL, PaidHintSession, getProBuyDescription, getProBuyRowVisible } from '../src/license/proOffer';
 import type { BuyState } from '../src/license/buyGate';
 
 let fails = 0;
@@ -71,6 +71,8 @@ const asEl = (el: FakeEl) => el as unknown as HTMLElement;
 const descText = getProBuyDescription();
 ok(descText.includes('US$39') && descText.endsWith(BUNDLE_SENTENCE), 'Get Pro description ends with the US$39 bundle sentence');
 ok(BUNDLE_URL === 'https://formchime.com/obsidian-bundle/', 'bundle link target');
+ok(PRODUCT_URL === 'https://formchime.com/docxwise/', 'product page');
+ok(BUY_PRO_LABEL === 'Buy Pro – US$19', 'buy label keeps US$19');
 ok(PAID_HINT.startsWith('Paid? Polar emails your license key.'), 'paid line copy');
 
 const regions: BuyState[] = ['unknown', 'show', 'hide', 'error'];
