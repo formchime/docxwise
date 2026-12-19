@@ -1,6 +1,8 @@
 import { AbstractInputSuggest, App, FuzzySuggestModal, Menu, Notice, Platform, Plugin, PluginSettingTab, Setting, SettingDefinitionGroup, SettingDefinitionItem, TAbstractFile, TFile, TFolder, normalizePath, requireApiVersion } from 'obsidian';
 import { ExportOptionsModal } from './exportModal';
 import { Converter, ExportOptions } from './core/convert';
+import { sanitizeDocxFilename } from './core/filename';
+import { FORMAT_PRESETS, activeLayout, normalizePreset, type FormatPreset } from './core/presets';
 import { parseBibtex, CslItem } from './core/bibtex';
 import { ObsidianHost } from './obsidianHost';
 import { STYLES, LOCALE_EN_US } from './styles';
@@ -29,13 +31,19 @@ interface Settings {
 	refTitle: string; // '' = style default
 	openAfter: boolean;
 	templateFile: string; // Pro
+	/** Pro: built-in look. Free exports always use default. */
+	preset: FormatPreset;
+	/** Pro: table of contents from headings. */
+	toc: boolean;
+	/** Pro: note title in the page header. */
+	header: boolean;
 	/** The Pro line in the export notice was turned off with "Don't show again". */
 	exportOfferDismissed: boolean;
 	/** Epoch ms. The post-export Pro line stays hidden until this time. 0 means it has not been shown. */
 	exportOfferSnoozeUntil: number;
 	license: LicenseCache;
 }
-const DEFAULTS: Settings = { outputFolder: '', page: 'A4', title: 'auto', pageNumbers: true, bibFile: '', style: 'apa', customCsl: '', refTitle: '', openAfter: true, templateFile: '', exportOfferDismissed: false, exportOfferSnoozeUntil: 0, license: { ...EMPTY_LICENSE } };
+const DEFAULTS: Settings = { outputFolder: '', page: 'A4', title: 'auto', pageNumbers: true, bibFile: '', style: 'apa', customCsl: '', refTitle: '', openAfter: true, templateFile: '', preset: 'default', toc: false, header: false, exportOfferDismissed: false, exportOfferSnoozeUntil: 0, license: { ...EMPTY_LICENSE } };
 
 const httpPost: HttpPost = async (url, body) => {
 	const res = await requestUrl({ url, method: 'POST', contentType: 'application/json', headers: { 'Polar-Version': '2026-10' }, body: JSON.stringify(body), throw: false });
@@ -240,15 +248,18 @@ export default class DocxwisePlugin extends Plugin {
 				if (!template) new Notice(`Template not found: ${this.settings.templateFile}`);
 			}
 			const strict = (this.app.vault as unknown as { getConfig?: (k: string) => unknown }).getConfig?.('strictLineBreaks') === true;
+			const layout = activeLayout(this.isPro(), this.settings.preset, this.settings.toc, this.settings.header);
+			const headerTitle = single ? titleFor(this.app, single) : (mergedName ?? 'Export');
 			const opts: ExportOptions = {
 				page: this.settings.page, breaks: !strict, title: this.settings.title, pageNumbers: this.settings.pageNumbers, wikilinks: 'text',
 				bibliography: await this.loadBibliography(single ?? files[0]), template,
+				preset: layout.preset, toc: layout.toc, header: layout.header, headerTitle,
 			};
 			const conv = new Converter(this.host, opts);
 			const result = single
 				? await conv.convert(await this.app.vault.cachedRead(single), single.path, titleFor(this.app, single))
 				: await conv.convertMany(await Promise.all(files.map(async (f) => ({ markdown: await this.app.vault.cachedRead(f), path: f.path, title: titleFor(this.app, f) }))));
-			const baseName = single ? single.basename : mergedName ?? 'Export';
+			const baseName = sanitizeDocxFilename(single ? single.basename : mergedName ?? 'Export');
 			const folder = this.settings.outputFolder ? normalizePath(this.settings.outputFolder) : (single ? single.parent?.path ?? '' : mergedFolder ?? '');
 			const outPath = normalizePath(`${folder && folder !== '/' ? folder + '/' : ''}${baseName}.docx`);
 			if (folder && folder !== '/' && !this.app.vault.getAbstractFileByPath(folder)) await this.app.vault.createFolder(folder);
@@ -318,6 +329,9 @@ export default class DocxwisePlugin extends Plugin {
 	async loadSettings() {
 		const raw = ((await this.loadData()) ?? {}) as Partial<Settings>;
 		this.settings = { ...DEFAULTS, ...raw, license: { ...EMPTY_LICENSE, ...(raw.license ?? {}) } };
+		this.settings.preset = normalizePreset(this.settings.preset);
+		this.settings.toc = this.settings.toc === true;
+		this.settings.header = this.settings.header === true;
 		if (typeof this.settings.exportOfferSnoozeUntil !== 'number' || !Number.isFinite(this.settings.exportOfferSnoozeUntil)) this.settings.exportOfferSnoozeUntil = 0;
 		this.keyStore = selectKeyStore(this.app);
 		this.settings.license.key = this.keyStore.load(this.settings.license.key);
@@ -481,6 +495,15 @@ class DocxwiseSettingTab extends PluginSettingTab {
 			{ name: 'Page numbers', desc: 'Centered in the footer. A Word template\'s own footer replaces it.', build: (st) => st.addToggle((t) => t.setValue(s.pageNumbers).onChange(async (v) => { s.pageNumbers = v; await save(); })) },
 			{ name: 'Open after export', desc: 'Open the .docx in your default app, for example Word, right after saving.', visible: () => Platform.isDesktopApp,
 				build: (st) => st.addToggle((t) => t.setValue(s.openAfter).onChange(async (v) => { s.openAfter = v; await save(); })) },
+			{ name: 'Formatting preset', desc: this.plugin.isPro() ? 'Academic, business report, or clean manuscript. A Word template still sets fonts when one is saved.' : 'Pro. Academic, business report, or clean manuscript. Free exports keep the default look.',
+				build: (st) => st.addDropdown((d) => {
+					for (const p of FORMAT_PRESETS) d.addOption(p.id, p.label);
+					d.setValue(this.plugin.isPro() ? s.preset : 'default').setDisabled(!this.plugin.isPro()).onChange(async (v) => { s.preset = normalizePreset(v); await save(); });
+				}) },
+			{ name: 'Table of contents', desc: this.plugin.isPro() ? 'Headings 1 to 3, after the title. Word fills in page numbers when it opens the file.' : 'Pro. Headings 1 to 3, after the title.',
+				build: (st) => st.addToggle((t) => t.setValue(this.plugin.isPro() && s.toc).setDisabled(!this.plugin.isPro()).onChange(async (v) => { s.toc = v; await save(); })) },
+			{ name: 'Note title in the header', desc: this.plugin.isPro() ? 'The note title, or the merged document name, at the top of each page. A Word template\'s own header replaces it.' : 'Pro. The note title at the top of each page.',
+				build: (st) => st.addToggle((t) => t.setValue(this.plugin.isPro() && s.header).setDisabled(!this.plugin.isPro()).onChange(async (v) => { s.header = v; await save(); })) },
 		];
 		const citations: Row[] = [
 			{ name: 'Bibliography file', desc: 'A .bib or CSL JSON file in your vault, for example exported from Zotero. A note can override it with a "bibliography" property.',

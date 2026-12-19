@@ -1,6 +1,6 @@
 import {
-	AlignmentType, BorderStyle, Document, ExternalHyperlink, Footer, FootnoteReferenceRun, HeadingLevel, ImageRun, LevelFormat,
-	Packer, PageNumber, Paragraph, ShadingType, Table, TableCell, TableRow, TextRun, WidthType, ParagraphChild, IParagraphOptions, IRunOptions, TableLayoutType,
+	AlignmentType, BorderStyle, Document, ExternalHyperlink, Footer, FootnoteReferenceRun, Header, HeadingLevel, ImageRun, LevelFormat,
+	Packer, PageNumber, Paragraph, ShadingType, Table, TableCell, TableOfContents, TableRow, TextRun, WidthType, ParagraphChild, IParagraphOptions, IRunOptions, TableLayoutType,
 } from 'docx';
 import type { Env, MarkdownIt, Token } from 'markdown-it';
 import { createMd, preprocess, CiteItem } from './markdown';
@@ -9,6 +9,8 @@ import { Citer, Cluster, Seg } from './cite';
 import { sniffImage } from './images';
 import { highlight } from './highlight';
 import { postprocess } from './postprocess';
+import { codeLanguageLabel, embedCaption, splitImageAlt } from './labels';
+import { pageMetrics, presetLayout, type FormatPreset } from './presets';
 
 export interface VaultHost {
 	readText(path: string): Promise<string | null>;
@@ -33,6 +35,14 @@ export interface ExportOptions {
 	bibliography?: { items: Map<string, import('./bibtex').CslItem>; styleXml: string; localeXml: string; title: string };
 	/** Pro: styles.xml (and theme) taken from the user's reference .docx/.dotx */
 	template?: ArrayBuffer;
+	/** Pro: built-in look. Free exports ignore this and keep `default`. */
+	preset?: FormatPreset;
+	/** Pro: table of contents from heading styles 1–3. */
+	toc?: boolean;
+	/** Pro: note title in the page header. */
+	header?: boolean;
+	/** Title written in the header when `header` is on. */
+	headerTitle?: string;
 }
 
 export interface ExportResult { data: Uint8Array; warnings: string[] }
@@ -71,6 +81,7 @@ interface Box { color: string; fill: string }
 interface Ctx { path: string; level: number; box?: Box; quote: number; depth: number; seen: Set<string>; parse: Parsed; inTable?: boolean }
 interface Parsed { tree: TNode[]; env: Env; footnotes: Map<number, TNode[]> }
 type Block = Paragraph | Table;
+type DocChild = Block | TableOfContents;
 type Fmt = { color?: string; bold?: boolean; italics?: boolean; strike?: boolean; highlight?: boolean; code?: boolean; sup?: boolean; sub?: boolean; underline?: boolean };
 
 export class Converter {
@@ -85,7 +96,9 @@ export class Converter {
 	private citer: Citer | null = null;
 	private bibIndex = -1;
 	private contentWidthPx: number;
+	private contentWidthTwip: number;
 	private pendingBreak = false;
+	private layout = presetLayout('default');
 
 	constructor(private host: VaultHost, private opts: ExportOptions) {
 		const keys = new Set(opts.bibliography ? [...opts.bibliography.items.keys()] : []);
@@ -94,7 +107,10 @@ export class Converter {
 			try { this.citer = new Citer(opts.bibliography.items, opts.bibliography.styleXml, opts.bibliography.localeXml); }
 			catch (e) { this.warn(`Citation style could not be loaded: ${(e as Error).message}`); }
 		}
-		this.contentWidthPx = opts.page === 'A4' ? 602 : 624;
+		this.layout = presetLayout(opts.preset);
+		const metrics = pageMetrics(opts.page, this.layout.margin);
+		this.contentWidthPx = metrics.contentPx;
+		this.contentWidthTwip = metrics.contentTwip;
 	}
 	private warn(s: string) { if (!this.warnings.includes(s)) this.warnings.push(s); }
 
@@ -122,6 +138,7 @@ export class Converter {
 		const hasH1 = first && first.t.type === 'heading_open' && first.t.tag === 'h1';
 		if (this.opts.title === 'always' || (this.opts.title === 'auto' && !hasH1)) blocks.push(new Paragraph({ heading: HeadingLevel.TITLE, children: [new TextRun(noteTitle)] }));
 		blocks.push(...(await this.blocks(parsed.tree, ctx)));
+		if (!this.opts.headerTitle) this.opts.headerTitle = noteTitle;
 		return this.finish([blocks]);
 	}
 
@@ -138,11 +155,12 @@ export class Converter {
 			blocks.push(...(await this.blocks(parsed.tree, ctx)));
 			parts.push(blocks);
 		}
+		if (!this.opts.headerTitle) this.opts.headerTitle = notes[0]?.title ?? '';
 		return this.finish(parts);
 	}
 
 	private async finish(parts: Block[][]): Promise<ExportResult> {
-		const children = parts.flat();
+		const children: DocChild[] = parts.flat();
 		let citeSegs = new Map<string, Seg[]>();
 		if (this.citer && this.clusters.length) {
 			citeSegs = this.citer.format(this.clusters);
@@ -156,22 +174,25 @@ export class Converter {
 			}
 		} else if (this.clusters.length) this.warn('This note has citations, but no bibliography file is set. Choose one in Settings → Docxwise → Bibliography file.');
 
-		const s = this.opts.page === 'A4' ? { width: 11906, height: 16838 } : { width: 12240, height: 15840 };
+		if (this.opts.toc) this.insertToc(children);
+		const metrics = pageMetrics(this.opts.page, this.layout.margin);
 		const numberingConfig = [
 			{ reference: 'ul', levels: Array.from({ length: 9 }, (_, l) => ({ level: l, format: LevelFormat.BULLET, text: ['•', '◦', '▪'][l % 3], alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 720 + 360 * l, hanging: 360 } }, run: { font: l % 3 === 1 ? 'Courier New' : undefined } } })) },
 			...[1, ...this.startRefs.keys()].map((start) => ({ reference: start === 1 ? 'ol' : this.startRefs.get(start)!, levels: Array.from({ length: 9 }, (_, l) => ({ level: l, format: [LevelFormat.DECIMAL, LevelFormat.LOWER_LETTER, LevelFormat.LOWER_ROMAN][l % 3], text: `%${l + 1}.`, start: l === 0 ? start : 1, alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 720 + 360 * l, hanging: 360 } } } })) })),
 		];
-		const font = 'Calibri';
+		const font = this.layout.font;
+		const look = this.layout;
+		const headerTitle = (this.opts.headerTitle ?? '').trim();
 		const doc = new Document({
-			creator: '', title: '', features: { updateFields: false },
+			creator: '', title: headerTitle, features: { updateFields: !!this.opts.toc },
 			numbering: { config: numberingConfig },
 			footnotes: this.footnotes,
 			styles: {
 				default: {
-					document: { run: { font, size: 22 }, paragraph: { spacing: { after: 140, line: 276 } } },
-					title: { run: { font, size: 48, bold: true, color: '111827' }, paragraph: { spacing: { after: 240 } } },
-					heading1: { run: { font, size: 34, bold: true, color: '111827' }, paragraph: { spacing: { before: 360, after: 140 }, keepNext: true } },
-					heading2: { run: { font, size: 28, bold: true, color: '111827' }, paragraph: { spacing: { before: 300, after: 120 }, keepNext: true } },
+					document: { run: { font, size: look.bodySize }, paragraph: { spacing: { after: look.bodyAfter, line: look.bodyLine } } },
+					title: { run: { font, size: look.titleSize, bold: true, color: look.headingColor }, paragraph: { spacing: { after: 240 } } },
+					heading1: { run: { font, size: 34, bold: true, color: look.headingColor }, paragraph: { spacing: { before: 360, after: 140 }, keepNext: true } },
+					heading2: { run: { font, size: 28, bold: true, color: look.heading2Color }, paragraph: { spacing: { before: 300, after: 120 }, keepNext: true } },
 					heading3: { run: { font, size: 24, bold: true, color: '1F2937' }, paragraph: { spacing: { before: 240, after: 100 }, keepNext: true } },
 					heading4: { run: { font, size: 22, bold: true, italics: true, color: '1F2937' }, paragraph: { spacing: { before: 200, after: 80 }, keepNext: true } },
 					heading5: { run: { font, size: 22, bold: true, color: '374151' }, paragraph: { spacing: { before: 200, after: 80 }, keepNext: true } },
@@ -181,6 +202,8 @@ export class Converter {
 				},
 				paragraphStyles: [
 					{ id: 'SourceCode', name: 'Source Code', basedOn: 'Normal', run: { font: 'Consolas', size: 19 }, paragraph: { spacing: { before: 120, after: 160, line: 252 }, shading: { type: ShadingType.CLEAR, fill: 'F6F8FA', color: 'auto' }, border: { top: { style: BorderStyle.SINGLE, size: 4, color: 'E5E7EB', space: 4 }, bottom: { style: BorderStyle.SINGLE, size: 4, color: 'E5E7EB', space: 4 }, left: { style: BorderStyle.SINGLE, size: 4, color: 'E5E7EB', space: 4 }, right: { style: BorderStyle.SINGLE, size: 4, color: 'E5E7EB', space: 4 } } } },
+					{ id: 'CodeLabel', name: 'Code Label', basedOn: 'Normal', run: { font, size: 16, italics: true, color: '6B7280' }, paragraph: { spacing: { before: 160, after: 40 }, keepNext: true } },
+					{ id: 'TOCHeading', name: 'TOC Heading', basedOn: 'Normal', run: { font, size: 28, bold: true, color: look.headingColor }, paragraph: { spacing: { before: 200, after: 120 }, keepNext: true } },
 					{ id: 'BlockText', name: 'Block Text', basedOn: 'Normal', run: { color: '4B5563' }, paragraph: { indent: { left: 240 }, border: { left: { style: BorderStyle.SINGLE, size: 18, color: 'D1D5DB', space: 10 } } } },
 					{ id: 'Callout', name: 'Callout', basedOn: 'Normal', paragraph: { spacing: { after: 80 } } },
 					{ id: 'CalloutTitle', name: 'Callout Title', basedOn: 'Normal', next: 'Callout', run: { bold: true }, paragraph: { spacing: { after: 60 }, keepNext: true } },
@@ -193,7 +216,8 @@ export class Converter {
 				],
 			},
 			sections: [{
-				properties: { page: { size: s, margin: { top: 1440, bottom: 1440, left: 1440, right: 1440 } } },
+				properties: { page: { size: { width: metrics.width, height: metrics.height }, margin: { top: look.margin, bottom: look.margin, left: look.margin, right: look.margin } } },
+				headers: this.opts.header && headerTitle ? { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: 'E5E7EB', space: 6 } }, children: [new TextRun(runOpts({ text: headerTitle, size: 18, color: '6B7280', italics: true, font }))] })] }) } : undefined,
 				footers: this.opts.pageNumbers ? { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ children: [PageNumber.CURRENT], size: 18, color: '6B7280' })] })] }) } : undefined,
 				children,
 			}],
@@ -231,6 +255,15 @@ export class Converter {
 				if (kids.length === 1 && kids[0].type === 'embed') {
 					const r = await this.embedBlock(kids[0], ctx);
 					if (r) return r;
+				}
+				if (kids.length === 1 && kids[0].type === 'image') {
+					const tok = kids[0];
+					const alt = tok.content || '';
+					const split = splitImageAlt(alt);
+					const img = await this.image(String(tok.attrGet('src') ?? ''), ctx, split.size ?? undefined, split.caption || alt);
+					if (!img) return [];
+					const para = new Paragraph(this.pOpts(ctx, { style: ctx.box ? 'Callout' : undefined, children: [img] }));
+					return split.caption ? [para, this.captionPara(split.caption)] : [para];
 				}
 				if (kids.length === 1 && (kids[0].type === 'math_inline_display')) return [this.displayMath(kids[0].content, ctx)];
 				const splitAt = kids.findIndex((k) => {
@@ -291,7 +324,9 @@ export class Converter {
 					if (part) runs.push(new TextRun(runOpts({ text: part, color: sg.color, italics: sg.italic || undefined })));
 				});
 				const o = this.pOpts(ctx, { style: 'SourceCode', children: runs });
-				return [new Paragraph(ctx.box ? { ...o, style: 'SourceCode' } : o)];
+				const codePara = new Paragraph(ctx.box ? { ...o, style: 'SourceCode' } : o);
+				const label = this.codeLabel(lang);
+				return label ? [label, codePara] : [codePara];
 			}
 			case 'math_block': return [this.displayMath(t.content, ctx)];
 			case 'hr': return [new Paragraph({ border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: 'D1D5DB', space: 1 } }, spacing: { after: 240 }, children: [] })];
@@ -311,6 +346,27 @@ export class Converter {
 		const p = new Paragraph({ children: [] });
 		BIB_MARKERS.add(p);
 		return p;
+	}
+
+	/** Contents after the title (or first heading), so the document still opens with its name. */
+	private insertToc(children: DocChild[]): void {
+		const toc: DocChild[] = [
+			new Paragraph({ style: 'TOCHeading', children: [new TextRun('Contents')] }),
+			new TableOfContents('Contents', { hyperlink: true, headingStyleRange: '1-3' }),
+			new Paragraph({ spacing: { after: 200 }, children: [] }),
+		];
+		const first = children[0];
+		const afterTitle = first instanceof Paragraph;
+		children.splice(afterTitle ? 1 : 0, 0, ...toc);
+	}
+
+	private captionPara(text: string): Paragraph {
+		return new Paragraph({ style: 'Caption', alignment: AlignmentType.CENTER, spacing: { before: 40, after: 160 }, children: [new TextRun(text)] });
+	}
+
+	private codeLabel(lang: string): Paragraph | null {
+		const label = codeLanguageLabel(lang);
+		return label ? new Paragraph({ style: 'CodeLabel', children: [new TextRun(label)] }) : null;
 	}
 
 	private displayMath(tex: string, ctx: Ctx): Paragraph {
@@ -376,7 +432,7 @@ export class Converter {
 		inner.push(...(await this.blocks(n.kids.slice(1), c2)));
 		const last = inner[inner.length - 1];
 		if (!(last instanceof Paragraph)) inner.push(new Paragraph({ spacing: { after: 0 }, children: [] }));
-		const total = (this.opts.page === 'A4' ? 9026 : 9360) - (ctx.box ? 400 : 0);
+		const total = this.contentWidthTwip - (ctx.box ? 400 : 0);
 		const none = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
 		const cell = new TableCell({
 			width: { size: total, type: WidthType.DXA }, shading: { type: ShadingType.CLEAR, fill: box.fill, color: 'auto' },
@@ -403,7 +459,7 @@ export class Converter {
 		const cols = Math.max(...rows.map((r) => r.cells.length));
 		const w: number[] = new Array<number>(cols).fill(4);
 		for (const r of rows) r.cells.forEach((c, i) => { const len = c.tokens.reduce((a, t) => a + (t.content?.length ?? 0), 0); w[i] = Math.max(w[i], Math.min(len, 40)); });
-		const total = (this.opts.page === 'A4' ? 9026 : 9360) - (ctx.box ? 400 : 0);
+		const total = this.contentWidthTwip - (ctx.box ? 400 : 0);
 		const sum = w.reduce((a, b) => a + b, 0);
 		const widths = w.map((x) => Math.round((x / sum) * total));
 		const border = { style: BorderStyle.SINGLE, size: 4, color: 'D1D5DB' };
@@ -431,8 +487,11 @@ export class Converter {
 		const { target, alias } = tok.meta as { target: string; alias?: string };
 		const { file, sub } = this.splitTarget(target);
 		if (/\.(png|jpe?g|gif|bmp|svg|webp|avif)$/i.test(file)) {
-			const img = await this.image(file, ctx, alias);
-			return img ? [new Paragraph(this.pOpts(ctx, { children: [img] }))] : null;
+			const split = embedCaption(alias);
+			const img = await this.image(file, ctx, split.size, split.caption || alias);
+			if (!img) return null;
+			const para = new Paragraph(this.pOpts(ctx, { children: [img] }));
+			return split.caption ? [para, this.captionPara(split.caption)] : [para];
 		}
 		if (/\.(pdf|mp3|mp4|webm|wav|m4a|ogg|mov|canvas|base)$/i.test(file)) return null;
 		const path = this.host.resolve(file || ctx.path, ctx.path);
@@ -505,8 +564,8 @@ export class Converter {
 				case 'link_close': if (link) { out.push(new ExternalHyperlink({ link: link.href, children: link.runs })); link = null; } break;
 				case 'image': {
 					const alt = t.content || '';
-					const am = /^(.*?)\|(\d+(?:x\d+)?)$/.exec(alt);
-					const img = await this.image(String(t.attrGet('src') ?? ''), ctx, am?.[2], am ? am[1] : alt);
+					const split = splitImageAlt(alt);
+					const img = await this.image(String(t.attrGet('src') ?? ''), ctx, split.size ?? undefined, split.caption || alt);
 					if (img) push(img);
 					break;
 				}
@@ -524,7 +583,7 @@ export class Converter {
 				}
 				case 'embed': {
 					const { target, alias } = meta as { target: string; alias?: string };
-					if (/\.(png|jpe?g|gif|bmp|svg|webp|avif)$/i.test(target)) { const img = await this.image(target.split('#')[0], ctx, alias); if (img) push(img); }
+					if (/\.(png|jpe?g|gif|bmp|svg|webp|avif)$/i.test(target)) { const split = embedCaption(alias); const img = await this.image(target.split('#')[0], ctx, split.size, split.caption || alias); if (img) push(img); }
 					else {
 						if (!this.host.resolve(target.split('#')[0] || ctx.path, ctx.path)) this.warn(`Embedded note not found: ${target}`);
 						push(text(alias ?? target));

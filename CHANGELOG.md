@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- Images with alt text, and embeds with a text alias, get a visible caption under the figure. Size-only aliases such as `300` stay sizes.
+- Code blocks with a language show that language above the shaded block. Plain fences stay unlabeled.
+- Export file names drop characters that Windows cannot save (`: ? *` and similar), so a note title with those characters still writes a `.docx`.
+- Pro adds built-in formatting presets (Academic, Business report, Clean manuscript), an optional table of contents from headings 1 to 3, and an optional running header with the note title. Free single-note export keeps the default look. A saved Word template still sets fonts, header, footer and page setup when Pro applies it. Price stays US$19 once (bundle US$39).
+
 ## 0.1.7
 
 - After a free single-note export, the saved-file notice can add one Pro line: a Word template that was skipped, a note that links to other notes, or a short summary of Pro (your own Word template, and several notes in one .docx, US$19 once). It links to the product page, to Pro settings (checkout only after the region check and the terms checkbox), and to the FormChime Obsidian 4-in-1 bundle (US$39 once). The line shows at most once per session, then stays hidden for 7 days. Not now hides it for 7 days. Don't show again turns it off. It never shows when Pro is on. Nothing is sent until you open a link.
