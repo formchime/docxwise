@@ -59,6 +59,7 @@ ok(proEmpty.find((c) => c.id === 'template')?.actionLabel === CHOOSE_TEMPLATE_LA
 
 ok(exportSettingsLabel(false) === OPEN_PRO_SETTINGS_LABEL && exportSettingsLabel(true) === null, 'Open Pro settings only while Pro is off');
 ok(exportModalIntro().includes('US$19 once') && exportModalIntro().includes('not sold in Japan') && exportModalIntro().includes('for free'), 'intro keeps the price, the Japan line, and that export is free');
+ok(/formatting presets/.test(exportModalIntro()) && /table of contents/.test(exportModalIntro()), 'intro names the new Pro layout features');
 
 const info = exportInfoLinks();
 ok(info.map((l) => l.url).join('|') === [PRODUCT_URL, BUNDLE_URL].join('|'), 'dialog links are the product page and the bundle, not checkout');

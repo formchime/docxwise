@@ -63,7 +63,7 @@ export function exportOfferText(i: ExportOfferInput): string | null {
 		const noun = i.linkedNotes === 1 ? 'note' : 'notes';
 		return `This note links to ${i.linkedNotes} other ${noun}. Docxwise Pro (US$19 once) can export them as one .docx.`;
 	}
-	return 'Docxwise Pro (US$19 once) adds your own Word template and can merge several notes into one .docx.';
+	return 'Docxwise Pro (US$19 once) adds formatting presets, a table of contents, your own Word template, and merged documents.';
 }
 
 interface OfferParent {

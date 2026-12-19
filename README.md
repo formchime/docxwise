@@ -4,7 +4,7 @@
 
 *A page exported by Docxwise, rendered with LibreOffice for this screenshot. Equations are native Word equations; Word's own rendering can differ slightly.*
 
-Export Obsidian notes to clean, editable Word (`.docx`) files. No Pandoc, no extra installs; works on desktop and mobile. **Free:** headings, lists with real Word numbering, tables, images, code, callouts, embedded notes, footnotes, native Word equations, citations (APA, Chicago, MLA, IEEE or any `.csl` style), Mermaid diagrams and Dataview results; it works offline. **Pro** (US$19 once, plus tax where applicable; no subscription) adds your own Word template (fonts, heading styles, header and footer, page size and margins) and merging a folder, or a note and everything it links to, into one document.
+Export Obsidian notes to clean, editable Word (`.docx`) files. No Pandoc, no extra installs; works on desktop and mobile. **Free:** headings, lists with real Word numbering, tables, images with captions, code with language labels, callouts, embedded notes, footnotes, native Word equations, citations (APA, Chicago, MLA, IEEE or any `.csl` style), Mermaid diagrams and Dataview results; it works offline. **Pro** (US$19 once, plus tax where applicable; no subscription) adds formatting presets (Academic, Business report, Clean manuscript), a table of contents, a running header, your own Word template (fonts, heading styles, header and footer, page size and margins), and merging a folder, or a note and everything it links to, into one document.
 
 **[Product page and screenshots](https://formchime.com/docxwise/)** · **[Buy Docxwise Pro – US$19 once](https://formchime.com/docxwise/#pro)** · Install free: Settings → Community plugins → Browse → "Docxwise"
 
@@ -15,8 +15,8 @@ Export Obsidian notes to clean, editable Word (`.docx`) files. No Pandoc, no ext
 - Headings, bold, italic, strikethrough, ==highlights==, inline code, links
 - Lists with real Word numbering (nested levels, restarts, custom start numbers), task lists
 - Tables with column alignment and a repeating header row
-- Images: local, embedded (`![[image.png|300]]`) and web images, sized to fit the page. SVG and WebP are converted to PNG so Word can show them.
-- Code blocks with syntax colouring for common languages (Python, JavaScript/TypeScript, Java, C/C++, C#, Go, Rust, SQL, Bash, JSON, YAML, HTML/XML, CSS, Markdown and more)
+- Images: local, embedded (`![[image.png|300]]`) and web images, sized to fit the page. SVG and WebP are converted to PNG so Word can show them. Alt text, or a text alias such as `![[chart.png|Results]]`, becomes a caption under the figure.
+- Code blocks with syntax colouring for common languages (Python, JavaScript/TypeScript, Java, C/C++, C#, Go, Rust, SQL, Bash, JSON, YAML, HTML/XML, CSS, Markdown and more), with the language name above the block
 - Callouts as shaded boxes in the callout's colour, including nested callouts
 - Embedded notes, headings and blocks: `![[Note]]`, `![[Note#Section]]`, `![[Note#^block]]`
 - Footnotes, including inline footnotes `^[like this]`, as real Word footnotes
@@ -29,6 +29,9 @@ Export Obsidian notes to clean, editable Word (`.docx`) files. No Pandoc, no ext
 
 **Docxwise Pro** (optional, one-time US$19 license)
 
+- Formatting presets: Academic (Times New Roman, 1.5 line spacing), Business report (navy headings), or Clean manuscript (Georgia, wider margins)
+- Table of contents from headings 1 to 3, placed after the title
+- Note title (or merged document name) in the page header
 - Your own Word template (`.docx` or `.dotx`): fonts, heading styles, colours, header and footer (including logos and page numbers), page size and margins, and document language
 - Merge a folder, or a note and everything it links to, into one document
 
@@ -40,9 +43,9 @@ Click the **Export current note to .docx** icon in the left ribbon, run the comm
 
 **Upgrade to Pro or enter license key** in the command palette opens Settings → Docxwise at the Pro section.
 
-**Export options for .docx** (command palette, or right-click a note) lists the free single-note export and what Pro adds: your own Word template, this note plus the notes it links to, and a folder as one document. **Export this note** in that dialog is the same free export. The ribbon icon and **Export to .docx** still export the current note in one click and do not open the dialog.
+**Export options for .docx** (command palette, or right-click a note) lists the free single-note export and what Pro adds: formatting presets, a table of contents, a running header, your own Word template, this note plus the notes it links to, and a folder as one document. **Export this note** in that dialog is the same free export. The ribbon icon and **Export to .docx** still export the current note in one click and do not open the dialog.
 
-- The file is named after the note (`Meeting notes.md` → `Meeting notes.docx`) and saved next to it, unless you set an output folder in Settings → Docxwise. Exporting again replaces the earlier .docx.
+- The file is named after the note (`Meeting notes.md` → `Meeting notes.docx`) and saved next to it, unless you set an output folder in Settings → Docxwise. Characters that Windows cannot use in a file name are replaced. Exporting again replaces the earlier .docx.
 - On desktop the .docx opens in your default app (turn this off in settings), and the notice has a **Show in folder** button. Obsidian hides .docx files in its file list unless Settings → Files and links → **Detect all file extensions** is on.
 - On iPhone and iPad the file is in your vault folder: open the Files app → On My iPhone/iPad → Obsidian → your vault (or iCloud Drive → Obsidian). On Android it is in the vault folder you chose when creating the vault. From there you can open it in Word or share it.
 - If something could not be exported exactly (a missing image, an unknown citation key, a DataviewJS block), the file is still saved and the notice lists what to check.
@@ -61,7 +64,7 @@ Per-note overrides in properties: `bibliography: refs/other.bib`, `csl: refs/nat
 - **Refunds:** full refund within 14 days, just email support@formchime.com (or reply to your Polar receipt email). After a refund the license key is revoked and Pro features lock again; the free export keeps working.
 - **Not available in Japan.** The Buy Pro button is hidden there. If you're charged from Japan, we refund in full and revoke the key; you can also email support@formchime.com. The free features work everywhere.
 - The Pro settings row mentions the four-plugin bundle as plain text with a link to formchime.com. Nothing is loaded from the internet.
-- After a free single-note export, the export notice may add one Pro line, at most once every 7 days and once per session. The line is about a saved Word template that was skipped, about notes this note links to, or a short summary of Pro (your own Word template and merged documents, US$19 once). It links to the product page (https://formchime.com/docxwise/), to Pro settings, and to the [Obsidian 4-in-1 bundle](https://formchime.com/obsidian-bundle/) (US$39 once). **Buy Pro – US$19** opens Pro settings; checkout at https://formchime.com/api/checkout?product=docxwise-pro still waits for the region check and the terms checkbox. **See Docxwise Pro** opens Export options for .docx. **Not now** hides the line for 7 days. **Don't show again** turns it off. Nothing is sent until you open a link or Export options for .docx.
+- After a free single-note export, the export notice may add one Pro line, at most once every 7 days and once per session. The line is about a saved Word template that was skipped, about notes this note links to, or a short summary of Pro (formatting presets, a table of contents, your own Word template, and merged documents, US$19 once). It links to the product page (https://formchime.com/docxwise/), to Pro settings, and to the [Obsidian 4-in-1 bundle](https://formchime.com/obsidian-bundle/) (US$39 once). **Buy Pro – US$19** opens Pro settings; checkout at https://formchime.com/api/checkout?product=docxwise-pro still waits for the region check and the terms checkbox. **See Docxwise Pro** opens Export options for .docx. **Not now** hides the line for 7 days. **Don't show again** turns it off. Nothing is sent until you open a link or Export options for .docx.
 - **Export options for .docx** shows a Free badge on the single-note export and a Pro badge on the template and merge actions. **Export this note** runs the free export. While Pro is off, opening the dialog sends the same region check as Settings. The Buy Pro button in the dialog is shown only when that check allows a purchase, and only after you tick the terms checkbox. Pro commands (merge a folder, or merge linked notes) open this dialog instead of exporting.
 
 ## Network use disclosure

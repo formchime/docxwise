@@ -12,7 +12,7 @@ const base: ExportOfferInput = { isPro: false, checkoutReady: true, dismissed: f
 
 ok(exportOfferText(base) === 'This note links to 3 other notes. Docxwise Pro (US$19 once) can export them as one .docx.', 'linked notes: exact sentence');
 ok(exportOfferText({ ...base, linkedNotes: 1 }) === 'This note links to 1 other note. Docxwise Pro (US$19 once) can export them as one .docx.', 'one linked note: merge sentence');
-ok(exportOfferText({ ...base, linkedNotes: 0 }) === 'Docxwise Pro (US$19 once) adds your own Word template and can merge several notes into one .docx.', 'no links: general Pro sentence');
+ok(exportOfferText({ ...base, linkedNotes: 0 }) === 'Docxwise Pro (US$19 once) adds formatting presets, a table of contents, your own Word template, and merged documents.', 'no links: general Pro sentence');
 ok(exportOfferText({ ...base, linkedNotes: 0, templateSaved: true }) === 'Your Word template was not applied: templates are part of Docxwise Pro (US$19 once).', 'saved template while free: template sentence');
 ok(exportOfferText({ ...base, templateSaved: true })?.startsWith('Your Word template') === true, 'template case wins over links');
 ok(exportOfferText({ ...base, isPro: true }) === null, 'Pro: never');

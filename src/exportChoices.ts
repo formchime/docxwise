@@ -40,7 +40,7 @@ export interface ExportChoice {
 }
 
 export function exportModalIntro(): string {
-	return 'Export this note for free. Pro adds your own Word template and merged documents (US$19 once, not sold in Japan).';
+	return 'Export this note for free. Pro adds formatting presets, a table of contents, a running header, your own Word template, and merged documents (US$19 once, not sold in Japan).';
 }
 
 /** Product page and the bundle. Checkout is not in this list: it opens only after consent. */
