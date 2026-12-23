@@ -6,7 +6,7 @@ import type { BuyState } from './buyGate';
  * (Pro already on, Japan, region still unknown, or the region check failed).
  */
 export const PRO_BUY_LEAD = 'Formatting presets, a table of contents, a running header, your own Word templates, and several notes merged into one document. US$19 once (plus tax), all future updates, 5 devices, 14-day refund; not sold in Japan.';
-export const BUNDLE_SENTENCE = 'Using more than one FormChime plugin? All four Pro licenses are US$39 once instead of US$55.';
+export const BUNDLE_SENTENCE = 'Using more than one FormChime plugin? All six Pro licenses (Importwise, Binderwise, Sheetwise, Passagewise, Streakwise, Docxwise) are US$39 once instead of US$76.';
 export const BUNDLE_URL = 'https://formchime.com/obsidian-bundle/';
 export const PRODUCT_URL = 'https://formchime.com/docxwise/';
 /** Same words as the Buy button. Price stays US$19. */

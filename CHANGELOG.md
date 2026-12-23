@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- The Pro settings row and the Pro line after a free export now describe the Obsidian Pro bundle as all six Pro licenses (Importwise, Binderwise, Sheetwise, Passagewise, Streakwise and Docxwise): US$39 once instead of US$76 (save US$37). The sentence is still static text with a link to https://formchime.com/obsidian-bundle/; nothing is loaded from the internet. Pro price is unchanged.
+
 ## 0.2.0
 
 - Images with alt text, and embeds with a text alias, get a visible caption under the figure. Size-only aliases such as `300` stay sizes.
