@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2
+
+- The Get Pro row in settings, and the Pro line after a free export, now offer the Obsidian Pro Bundle as a clear alternative: six Pro licenses, including Docxwise Pro, US$39 once. Buying Docxwise Pro on its own stays US$19. The README Pro section says the same.
+
+
 ## 0.2.1
 
 - The Pro settings row and the Pro line after a free export now describe the Obsidian Pro bundle as all six Pro licenses (Importwise, Binderwise, Sheetwise, Passagewise, Streakwise and Docxwise): US$39 once instead of US$76 (save US$37). The sentence is still static text with a link to https://formchime.com/obsidian-bundle/; nothing is loaded from the internet. Pro price is unchanged.

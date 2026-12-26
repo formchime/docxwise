@@ -31,7 +31,7 @@ const links = exportOfferLinks();
 ok(links.map((l) => l.url).join('|') === [PRODUCT_URL, CHECKOUT_URL, BUNDLE_URL].join('|'), 'notice links: product, checkout, bundle');
 ok(links[0]?.label === PRODUCT_LINK_LABEL && links[1]?.label === BUY_PRO_LABEL && links[2]?.label === BUNDLE_SENTENCE, 'notice link labels keep the US$19 and US$39 sentences');
 const prices = links.map((l) => l.label).join(' ');
-ok(prices.includes('US$19') && prices.includes('US$39') && prices.includes('US$76') && !prices.includes('US$55'), 'prices stay US$19, US$39, and the six-plugin US$76 comparison');
+ok(prices.includes('US$19') && prices.includes('US$39') && prices.includes('Or choose the Obsidian Pro Bundle') && prices.includes('includes Docxwise Pro') && !prices.includes('US$55'), 'prices stay US$19 and US$39, and the bundle sentence names Docxwise Pro');
 ok(!/gmail|@[a-z0-9.-]+\.com/i.test(prices), 'notice links have no email address');
 
 const s = new ProNoticeSession();
