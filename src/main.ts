@@ -19,6 +19,10 @@ import { obsidianHttpGetJson } from './license/obsidianHttp';
 import { appLocalStore, buildDeviceLabel, getDeviceCode } from './license/deviceLabel';
 import { EXPORT_OFFER_SESSION_KEY, exportOfferSnoozeUntil, exportOfferText, renderExportOffer } from './exportOffer';
 import { ProNoticeSession, UPGRADE_COMMAND_ID, UPGRADE_COMMAND_NAME, openPluginSettings, proConsentIsShown, proNoticeMessage, proScrollStillPending, runUpgradeCommand, scrollProSectionIntoView } from './proEntry';
+import {
+	OBSIDIAN_BUNDLE_URL, appendBundleButton, renderComparisonTable, renderLicenseFeedback,
+	renderMilestoneNotice, shouldShowMilestoneOffer,
+} from './upgradeUi';
 
 interface Settings {
 	outputFolder: string; // '' = next to the note
@@ -41,9 +45,11 @@ interface Settings {
 	exportOfferDismissed: boolean;
 	/** Epoch ms. The post-export Pro line stays hidden until this time. 0 means it has not been shown. */
 	exportOfferSnoozeUntil: number;
+	freeUseCount: number;
+	milestoneOfferDismissed: boolean;
 	license: LicenseCache;
 }
-const DEFAULTS: Settings = { outputFolder: '', page: 'A4', title: 'auto', pageNumbers: true, bibFile: '', style: 'apa', customCsl: '', refTitle: '', openAfter: true, templateFile: '', preset: 'default', toc: false, header: false, exportOfferDismissed: false, exportOfferSnoozeUntil: 0, license: { ...EMPTY_LICENSE } };
+const DEFAULTS: Settings = { outputFolder: '', page: 'A4', title: 'auto', pageNumbers: true, bibFile: '', style: 'apa', customCsl: '', refTitle: '', openAfter: true, templateFile: '', preset: 'default', toc: false, header: false, exportOfferDismissed: false, exportOfferSnoozeUntil: 0, freeUseCount: 0, milestoneOfferDismissed: false, license: { ...EMPTY_LICENSE } };
 
 const httpPost: HttpPost = async (url, body) => {
 	const res = await requestUrl({ url, method: 'POST', contentType: 'application/json', headers: { 'Polar-Version': '2026-10' }, body: JSON.stringify(body), throw: false });
@@ -317,6 +323,29 @@ export default class DocxwisePlugin extends Plugin {
 				});
 			});
 			done = new Notice(frag, result.warnings.length || offer ? 15000 : 8000);
+			if (!this.isPro()) {
+				this.settings.freeUseCount = (this.settings.freeUseCount ?? 0) + 1;
+				if (!offer && shouldShowMilestoneOffer({
+					isPro: false,
+					dismissed: this.settings.milestoneOfferDismissed,
+					freeUseCount: this.settings.freeUseCount,
+					threshold: 3,
+				})) {
+					this.settings.milestoneOfferDismissed = true;
+					const mFrag = createFragment();
+					let mNotice: Notice | undefined;
+					renderMilestoneNotice(mFrag, {
+						text: "You've exported 3 notes to .docx with Docxwise. Pro adds whole-folder merged exports, custom Word templates, layout presets, TOC & headers — US$19 once, or all 6 FormChime plugins for US$39.",
+						proLabel: 'Get Docxwise Pro',
+					}, {
+						openPro: () => { mNotice?.hide(); this.openProSettings(); },
+						openBundle: () => { mNotice?.hide(); window.open(OBSIDIAN_BUNDLE_URL); },
+						dismiss: () => { mNotice?.hide(); },
+					});
+					mNotice = new Notice(mFrag, 14000);
+				}
+				void this.saveSettings();
+			}
 			if (autoOpen) app.openWithDefaultApp?.call(this.app, outPath);
 		} catch (e) {
 			notice.hide();
@@ -438,6 +467,28 @@ class DocxwiseSettingTab extends PluginSettingTab {
 			} });
 
 		const gateState = () => this.buyGate?.current ?? 'unknown';
+		if (!pro) {
+			rows.push({
+				name: 'Free vs Pro',
+				build: (st) => {
+					renderComparisonTable(st.infoEl, {
+						proTitle: 'Docxwise Pro (US$19 once)',
+						freeItems: [
+							'Single-note .docx export without Pandoc',
+							'Editable LaTeX equations & BibTeX/CSL citations',
+							'Callouts, embeds, tables & A4/Letter pages',
+							'Desktop & mobile, works offline',
+						],
+						proItems: [
+							'Export a folder or linked notes as one merged .docx',
+							'Custom Word .docx style templates',
+							'Built-in layout presets',
+							'Table of Contents & running page headers',
+						],
+					});
+				},
+			});
+		}
 		const buyRows: Row[] = [
 			{ name: REGION_CHECKING_NAME, visible: () => !pro && gateState() === 'unknown' },
 			{ name: 'Docxwise Pro', desc: REGION_ERROR_DESC, visible: () => !pro && gateState() === 'error' },
@@ -459,8 +510,9 @@ class DocxwiseSettingTab extends PluginSettingTab {
 						noteCheckoutOpened(st.infoEl, this.paidHint, opened);
 						return opened;
 					}, openExternal);
+					const bundleRow = appendBundleButton(st.infoEl, openExternal);
 					syncPaidHint(st.infoEl, this.paidHint);
-					return () => { block.remove(); st.infoEl.querySelectorAll('.dw-paid-hint').forEach((e) => e.remove()); };
+					return () => { block.remove(); bundleRow.remove(); st.infoEl.querySelectorAll('.dw-paid-hint').forEach((e) => e.remove()); };
 				} },
 		];
 		const keyFirst = !!lic.state.key;
@@ -473,8 +525,33 @@ class DocxwiseSettingTab extends PluginSettingTab {
 				+ 'Sent only to Polar (api.polar.sh), at most once a day.',
 			build: (st) => st
 				.addText((t) => { t.inputEl.type = 'password'; t.setPlaceholder('License key').setValue(this.keyDraft).onChange((v) => { this.keyDraft = v.trim(); }); })
-				.addButton((b) => b.setButtonText('Activate').setCta().onClick(async () => { b.setDisabled(true); await lic.activate(this.keyDraft, this.plugin.deviceLabel); this.refresh(); }))
-				.addButton((b) => b.setButtonText('Remove').onClick(async () => { await lic.clear(); this.refresh(); })) });
+				.addButton((b) => b.setButtonText('Activate').setCta().onClick(async () => {
+					if (!this.keyDraft) { new Notice('Paste your license key first.'); return; }
+					b.setDisabled(true);
+					try {
+						await lic.activate(this.keyDraft, this.plugin.deviceLabel);
+						if (lic.isPro()) new Notice('Docxwise Pro activated! All Pro features are now unlocked.');
+						else new Notice(`Couldn't activate license key: ${lic.state.message || 'Please check the key and try again.'}`, 8000);
+					} finally {
+						b.setDisabled(false);
+						this.refresh();
+					}
+				}))
+				.addButton((b) => b.setButtonText('Remove').onClick(async () => { await lic.clear(); new Notice('License key removed.'); this.refresh(); })) });
+		if (pro || lic.state.status === 'invalid' || (lic.state.key && lic.state.message)) {
+			rows.push({
+				name: 'License status',
+				build: (st) => {
+					renderLicenseFeedback(st.infoEl, {
+						isPro: pro,
+						status: lic.state.status,
+						message: lic.state.message ?? '',
+						graceDaysLeft: lic.graceDaysLeft(),
+						hasKey: !!lic.state.key,
+					});
+				},
+			});
+		}
 		if (keyFirst) rows.push(...buyRows);
 		return rows;
 	}
